@@ -1,0 +1,37 @@
+name: Update profile activity
+on:
+  schedule:
+    - cron: '23 17 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/activity.yml', 'scripts/activity.py']
+
+permissions:
+  contents: write
+concurrency: profile-activity
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draw contribution chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/activity.py > "$RUNNER_TEMP/activity.svg"
+      - name: Publish chart on the dedicated branch
+        run: |
+          set -eu
+          if git ls-remote --exit-code origin refs/heads/profile-stats; then
+            git fetch --depth=1 origin refs/heads/profile-stats
+            git switch -c profile-stats FETCH_HEAD
+          else
+            git switch --orphan profile-stats
+          fi
+          cp "$RUNNER_TEMP/activity.svg" activity.svg
+          git add activity.svg
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Refresh contribution chart"
+          git push origin HEAD:refs/heads/profile-stats
